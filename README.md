@@ -44,7 +44,7 @@ The Python functions follow the same ordering and input limit. Oversize HTML rai
 
 ## Link attributes
 
-`decodeEntities(value)` and `decode_entities(value)` decode a small set of references in link attributes. They support `&lowbar;`, require a semicolon, use ASCII digits for numbers and replace invalid numeric code points with U+FFFD. The channel scanner uses a separate single-pass decoder to retain evidence such as `&#0;` and `&lowbar;`. Pass raw HTML directly to it.
+`decodeEntities(value)` and `decode_entities(value)` decode a small set of references in link attributes. They support `&lowbar;`, preserve semicolon-less legacy references before an ASCII letter, digit or equals sign, use ASCII digits for numbers and replace invalid numeric code points with U+FFFD. The channel scanner uses a separate single-pass decoder to retain evidence such as `&#0;` and `&lowbar;`. In template or noscript text, the legacy prefix in `file&notebook.pdf` becomes `file¬ebook.pdf`. In an attribute it stays unchanged. Pass raw HTML directly to the scanner.
 
 ## Limits
 

@@ -32,3 +32,32 @@ def test_utf16_limit():
     assert hidden_text("😀" * 2_000_000) == ""
     with pytest.raises(ValueError, match="4000000"):
         hidden_text("😀" * 2_000_000 + "a")
+
+
+@pytest.mark.parametrize("html,expected,anchors", CASES["markup"])
+def test_html5_cases(html, expected, anchors):
+    from xml.etree.ElementTree import Comment
+
+    import html5lib
+
+    def parse(source):
+        return html5lib.parseFragment(source, namespaceHTMLElements=False)
+
+    def walk(node, inert=False):
+        if node.tag is Comment:
+            # A comment is inert. Parse its payload separately to inventory it.
+            yield from walk(parse(node.text), True)
+            return
+        if node.tag == "a" and "href" in node.attrib:
+            yield [node.attrib["href"], inert]
+        for child in node:
+            yield from walk(child, inert or node.tag in ("template", "noscript"))
+
+    tree = parse(html)
+    assert list(walk(tree)) == anchors
+    for node in tree.iter():
+        if node.tag in ("template", "noscript"):
+            assert "".join(node.itertext()) in expected
+        if "title" in node.attrib:
+            assert node.attrib["title"] in expected
+    assert hidden_text(html) == expected
