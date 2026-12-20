@@ -2,7 +2,7 @@
 license = "LicenseRef-MITNC-1.0"
 license-files = ["LICENSE"]
 name = "html-channels"
-version = "0.1.0"
+version = "0.2.0"
 description = "Collect text from HTML comments, attributes, metadata and other hidden channels"
 requires-python = ">=3.11"
 readme = "README.md"
@@ -16,3 +16,6 @@ module-root = ""
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff", "html5lib>=1.1"]
+
+[tool.uv]
+exclude-newer = "2026-11-19T00:00:00Z"

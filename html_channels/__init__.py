@@ -132,7 +132,7 @@ def _scan(
     comments, attrs, meta, scripts, inner = [], [], [], [], []
     unparsed = ""
     i = 0
-    inert = []
+    inert: list[str] = []
     while i < len(html):
         lt = html.find("<", i)
         if anchors is None and inert:
