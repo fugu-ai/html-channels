@@ -27,5 +27,20 @@
     ["<!--<a href=commented>test</a>-->", "[html comments]\n<a href=commented>test</a>", [["commented", true]]],
     ["<template><a title=\"&not=1\" href=\"&not=1\">&not=1 &copycat</a></template>", "[attributes]\n&not=1\n\n[noscript and template]\n¬=1 ©cat", [["&not=1", true]]],
     ["<template></noscript><a href=x>kept</a></template>", "[noscript and template]\nkept", [["x", true]]]
+  ],
+  "anchors": [
+    ["<a href='&#x26;lt;&amp;lt;'>", [["&lt;&lt;", false]]],
+    ["<template></html><a href=x>", [["x", true]]],
+    ["<noscript></html><a href=x>", [["x", true]]],
+    ["<script>void 0</script/><a href=y>", [["y", false]]],
+    ["<a HREF=\"a>b\" href=two><a><a href=\"\"><a href>", [["a>b", false], ["", false], ["", false]]],
+    ["<a href=one><!-- <a href=two><a href=three> --><a href=four>", [["one", false], ["two", true], ["three", true], ["four", false]]],
+    ["<template><!--</template><a href=a>--><a href=b></template><a href=c>", [["a", true], ["b", true], ["c", false]]],
+    ["<a href=ok><a href=\"unfinished><a href=tail>", [["ok", false]]],
+    ["<a href=\"a&amp;b&#x3f;z\"><!--<a href=\"x\">", [["a&b?z", false], ["x", true]]],
+    ["<style><a href=1></style><textarea><a href=2></textarea><title><a href=3></title><iframe><a href=4></iframe><script><a href=5>", []],
+    ["<a data-src=\"<a href=no>\" href=yes><script>void 0</scripty><a href=no></script><a href=ok>", [["yes", false], ["ok", false]]],
+    ["<noscript><template></html><a href=1></template><a href=2></noscript><a href=3>", [["1", true], ["2", true], ["3", false]]],
+    ["<a href=one><a href=one><a href=one>", [["one", false], ["one", false], ["one", false]]]
   ]
 }

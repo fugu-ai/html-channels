@@ -121,6 +121,28 @@ const MAX_HTML_CHARS = 4_000_000;
  *  so nested noscript/template text is collected once and the work is linear. A tag left open at the end of the
  *  document cannot hide anything: the raw rest of the document is retained as `unparsed markup`. */
 export function hiddenText(html: string): string {
+	return scan(html);
+}
+
+type Link = [href: string, inert: boolean];
+/** Anchor hrefs in source order, including duplicates and commented anchors. */
+export function links(html: string): Link[] {
+	const result: Link[] = [];
+	scan(html, result);
+	return result;
+}
+
+const rawText = new Set([
+	"script",
+	"style",
+	"textarea",
+	"title",
+	"iframe",
+	"xmp",
+	"noembed",
+	"noframes",
+]);
+function scan(html: string, anchors?: Link[], inComment = false): string {
 	if (html.length > MAX_HTML_CHARS)
 		throw new Error(`HTML over ${MAX_HTML_CHARS} characters`);
 	const comments: string[] = [],
@@ -134,18 +156,20 @@ export function hiddenText(html: string): string {
 	let i = 0;
 	while (i < n) {
 		const lt = html.indexOf("<", i);
-		if (inert.length) inner.push(html.slice(i, lt < 0 ? n : lt));
+		if (!anchors && inert.length) inner.push(html.slice(i, lt < 0 ? n : lt));
 		if (lt < 0) break;
 		if (html.startsWith("<!--", lt)) {
 			const end = html.indexOf("-->", lt + 4);
-			comments.push(html.slice(lt + 4, end < 0 ? n : end));
+			const payload = html.slice(lt + 4, end < 0 ? n : end);
+			if (!anchors) comments.push(payload);
+			else if (!inComment) scan(payload, anchors, true);
 			i = end < 0 ? n : end + 3;
 			continue;
 		}
 		const closing = html[lt + 1] === "/";
 		let j = lt + (closing ? 2 : 1);
 		if (!isLetter(html.charCodeAt(j))) {
-			if (inert.length) inner.push("<");
+			if (!anchors && inert.length) inner.push("<");
 			i = lt + 1;
 			continue;
 		} // not a tag
@@ -164,13 +188,17 @@ export function hiddenText(html: string): string {
 			if (inert.at(-1) === name) inert.pop();
 			continue;
 		}
-		const tagAttrs = attributes(html.slice(j, k));
+		if (anchors && name === "a") {
+			const href = attributes(html.slice(j, k)).find(([a]) => a === "href");
+			if (href) anchors.push([decode(href[1]), inComment || inert.length > 0]);
+		}
+		const tagAttrs = anchors ? [] : attributes(html.slice(j, k));
 		for (const [a, v] of tagAttrs)
 			if (HIDDEN_ATTRS.has(a) && v) attrs.push(decode(v));
 		if (name === "meta")
 			for (const [a, v] of tagAttrs)
 				if (a === "content" && v) meta.push(decode(v));
-		if (name === "script" || name === "style") {
+		if (rawText.has(name)) {
 			// Raw text: skipped to its delimited end tag, which is read as markup on the next turn.
 			const close = endTag(html, name, i);
 			const type = asciiLower(
@@ -178,9 +206,12 @@ export function hiddenText(html: string): string {
 			);
 			if (name === "script" && /^application\/[\w.+-]*json\b/.test(type))
 				json.push(html.slice(i, close < 0 ? n : close));
+			if (!anchors && inert.length && name !== "script" && name !== "style")
+				inner.push(html.slice(i, close < 0 ? n : close));
 			i = close < 0 ? n : close;
 		} else if (name === "noscript" || name === "template") inert.push(name);
 	}
+	if (anchors) return "";
 	const parts: string[] = [];
 	const push = (label: string, values: string[]) => {
 		let block = "";

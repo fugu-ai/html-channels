@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from html_channels import decode_entities, hidden_text, screen_text
+from html_channels import decode_entities, hidden_text, links, screen_text
 
 CASES = json.loads(
     Path(__file__).with_name("conformance.json").read_text(encoding="utf8")
@@ -55,9 +55,20 @@ def test_html5_cases(html, expected, anchors):
 
     tree = parse(html)
     assert list(walk(tree)) == anchors
+    assert links(html) == [tuple(anchor) for anchor in anchors]
     for node in tree.iter():
         if node.tag in ("template", "noscript"):
             assert "".join(node.itertext()) in expected
         if "title" in node.attrib:
             assert node.attrib["title"] in expected
     assert hidden_text(html) == expected
+
+
+@pytest.mark.parametrize("html,expected", CASES["anchors"])
+def test_anchors(html, expected):
+    assert links(html) == [tuple(anchor) for anchor in expected]
+
+
+def test_link_limit():
+    with pytest.raises(ValueError, match="4000000"):
+        links("😀" * 2000001)
