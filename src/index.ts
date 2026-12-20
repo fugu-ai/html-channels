@@ -21,15 +21,35 @@ const ENTITIES: Record<string, string> = {
 	nbsp: " ",
 	amp: "&",
 };
-const decode = (s: string) =>
-	s.replace(/&(#x[0-9a-f]{1,6}|#[0-9]{1,7}|[a-z]{2,6});/gi, (m, e: string) => {
-		if (e[0] !== "#") return ENTITIES[e.toLowerCase()] ?? m;
+// HTML's 106 case-sensitive legacy names (html.entities.html5 without ';').
+const legacyNames =
+	"AElig AMP Aacute Acirc Agrave Aring Atilde Auml COPY Ccedil ETH Eacute Ecirc Egrave Euml GT Iacute Icirc Igrave Iuml LT Ntilde Oacute Ocirc Ograve Oslash Otilde Ouml QUOT REG THORN Uacute Ucirc Ugrave Uuml Yacute aacute acirc acute aelig agrave amp aring atilde auml brvbar ccedil cedil cent copy curren deg divide eacute ecirc egrave eth euml frac12 frac14 frac34 gt iacute icirc iexcl igrave iquest iuml laquo lt macr micro middot nbsp not ntilde oacute ocirc ograve ordf ordm oslash otilde ouml para plusmn pound quot raquo reg sect shy sup1 sup2 sup3 szlig thorn times uacute ucirc ugrave uml uuml yacute yen yuml".split(
+		" ",
+	);
+const legacyValues =
+	'Æ&ÁÂÀÅÃÄ©ÇÐÉÊÈË>ÍÎÌÏ<ÑÓÔÒØÕÖ"®ÞÚÛÙÜÝáâ´æà&åãä¦ç¸¢©¤°÷éêèðë½¼¾>íî¡ì¿ï«<¯µ·\u00a0¬ñóôòªºøõö¶±£"»®§\u00ad¹²³ßþ×úûù¨üý¥ÿ';
+const legacy = new Map(legacyNames.map((name, i) => [name, legacyValues[i]]));
+const legacyPattern = legacyNames.sort((a, b) => b.length - a.length).join("|");
+const bare = new RegExp(`&(${legacyPattern})(?![a-zA-Z0-9=;])`, "g");
+const reference = new RegExp(
+	`&(?:([a-zA-Z][a-zA-Z0-9]{0,30}|#[xX][0-9a-fA-F]{1,6}|#[0-9]{1,7});|(${legacyPattern}))`,
+	"g",
+);
+
+function decode(s: string, attribute = true) {
+	return s.replace(reference, (m, e: string, prefix: string, at: number) => {
+		if (prefix) {
+			if (attribute && /[a-zA-Z0-9=]/.test(s.charAt(at + m.length))) return m;
+			return legacy.get(prefix) ?? m;
+		}
+		if (e[0] !== "#") return ENTITIES[e.toLowerCase()] ?? legacy.get(e) ?? m;
 		const code =
 			e[1] === "x" || e[1] === "X"
 				? parseInt(e.slice(2), 16)
 				: parseInt(e.slice(1), 10);
 		return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : m;
 	});
+}
 const HIDDEN_ATTRS = new Set(["alt", "title", "aria-label"]);
 const isSpace = (c: string) =>
 	c === " " || c === "\n" || c === "\t" || c === "\r" || c === "\f";
@@ -108,13 +128,13 @@ export function hiddenText(html: string): string {
 		meta: string[] = [],
 		json: string[] = [],
 		inner: string[] = [];
-	let unparsed = "",
-		depth = 0; // depth: open noscript/template elements around the current position
+	let unparsed = "";
+	const inert: string[] = [];
 	const n = html.length;
 	let i = 0;
 	while (i < n) {
 		const lt = html.indexOf("<", i);
-		if (depth > 0) inner.push(html.slice(i, lt < 0 ? n : lt));
+		if (inert.length) inner.push(html.slice(i, lt < 0 ? n : lt));
 		if (lt < 0) break;
 		if (html.startsWith("<!--", lt)) {
 			const end = html.indexOf("-->", lt + 4);
@@ -125,7 +145,7 @@ export function hiddenText(html: string): string {
 		const closing = html[lt + 1] === "/";
 		let j = lt + (closing ? 2 : 1);
 		if (!isLetter(html.charCodeAt(j))) {
-			if (depth > 0) inner.push("<");
+			if (inert.length) inner.push("<");
 			i = lt + 1;
 			continue;
 		} // not a tag
@@ -141,7 +161,7 @@ export function hiddenText(html: string): string {
 		}
 		i = k + 1;
 		if (closing) {
-			if ((name === "noscript" || name === "template") && depth > 0) depth--;
+			if (inert.at(-1) === name) inert.pop();
 			continue;
 		}
 		const tagAttrs = attributes(html.slice(j, k));
@@ -159,7 +179,7 @@ export function hiddenText(html: string): string {
 			if (name === "script" && /^application\/[\w.+-]*json\b/.test(type))
 				json.push(html.slice(i, close < 0 ? n : close));
 			i = close < 0 ? n : close;
-		} else if (name === "noscript" || name === "template") depth++;
+		} else if (name === "noscript" || name === "template") inert.push(name);
 	}
 	const parts: string[] = [];
 	const push = (label: string, values: string[]) => {
@@ -174,7 +194,9 @@ export function hiddenText(html: string): string {
 	push("attributes", attrs);
 	push("meta", meta);
 	push("json scripts", json);
-	push("noscript and template", [decode(inner.join(" ").replace(/\s+/g, " "))]);
+	push("noscript and template", [
+		decode(inner.join(" ").replace(/\s+/g, " "), false),
+	]);
 	push("unparsed markup", [unparsed]);
 	return parts.join("\n\n");
 }
@@ -191,6 +213,7 @@ const codePoint = (n: number) =>
 	);
 export function decodeEntities(s: string): string {
 	return s
+		.replace(bare, (m, name) => legacy.get(name) ?? m)
 		.replace(/&lowbar;/g, "_")
 		.replace(/&#x([0-9a-f]+);/gi, (_, h: string) =>
 			codePoint(Number.parseInt(h, 16)),

@@ -2,6 +2,7 @@
 
 import re
 import string
+from html.entities import html5
 
 __all__ = ["decode_entities", "hidden_text", "screen_text"]
 
@@ -14,16 +15,29 @@ _WS = (
 )
 _RUN = re.compile(f"[{_WS}]+")
 _LOWER = str.maketrans(string.ascii_uppercase, string.ascii_lowercase)
+_LEGACY = {key: value for key, value in html5.items() if not key.endswith(";")}
+_PREFIX = "|".join(sorted(_LEGACY, key=len, reverse=True))
+_BARE = re.compile(rf"&({_PREFIX})(?![a-zA-Z0-9=;])")
 _ENTITY = re.compile(
-    r"&(#x[0-9a-f]{1,6}|#[0-9]{1,7}|[a-z]{2,6});", re.IGNORECASE | re.ASCII
+    r"&(?:([a-zA-Z][a-zA-Z0-9]{0,30}|#[xX][0-9a-fA-F]{1,6}|#[0-9]{1,7});|("
+    + _PREFIX
+    + r"))"
 )
 _NAMES = {"quot": '"', "apos": "'", "lt": "<", "gt": ">", "nbsp": " ", "amp": "&"}
 
 
-def _reference(m: re.Match[str]) -> str:
+def _reference(m: re.Match[str], attribute=True) -> str:
+    if m[2]:
+        if (
+            attribute
+            and m.end() < len(m.string)
+            and m.string[m.end()] in string.ascii_letters + string.digits + "="
+        ):
+            return m[0]
+        return _LEGACY[m[2]]
     name = m[1].lower()
     if not name.startswith("#"):
-        return _NAMES.get(name, m[0])
+        return _NAMES.get(name, _LEGACY.get(m[1], m[0]))
     n = int(name.removeprefix("#x"), 16) if name.startswith("#x") else int(name[1:])
     return chr(n) if 0 < n <= 0x10FFFF else m[0]
 
@@ -37,6 +51,7 @@ def _point(digits: str, base: int) -> str:
 
 def decode_entities(text: str) -> str:
     """Decode link attributes, including lowbar and invalid numeric references."""
+    text = _BARE.sub(lambda m: _LEGACY[m[1]], text)
     text = text.replace("&lowbar;", "_")
     text = re.sub(r"&#[xX]([0-9a-fA-F]+);", lambda m: _point(m[1], 16), text)
     text = re.sub(r"&#([0-9]+);", lambda m: _point(m[1], 10), text)
@@ -94,10 +109,11 @@ def hidden_text(html: str) -> str:
         raise ValueError("HTML over 4000000 characters")
     comments, attrs, meta, scripts, inner = [], [], [], [], []
     unparsed = ""
-    i = depth = 0
+    i = 0
+    inert = []
     while i < len(html):
         lt = html.find("<", i)
-        if depth:
+        if inert:
             inner.append(html[i : lt if lt >= 0 else len(html)])
         if lt < 0:
             break
@@ -108,7 +124,7 @@ def hidden_text(html: str) -> str:
             continue
         tag = _TAG.match(html, lt)
         if not tag:
-            if depth:
+            if inert:
                 inner.append("<")
             i = lt + 1
             continue
@@ -119,8 +135,8 @@ def hidden_text(html: str) -> str:
             break
         i = end + 1
         if tag[1]:
-            if name in ("template", "noscript") and depth:
-                depth -= 1
+            if inert and inert[-1] == name:
+                inert.pop()
             continue
         kind = None
         for match in _ATTR.finditer(html, tag.end(), end):
@@ -141,7 +157,7 @@ def hidden_text(html: str) -> str:
                 scripts.append(html[i:stop])
             i = stop
         elif name in ("template", "noscript"):
-            depth += 1
+            inert.append(name)
 
     parts = []
     for label, values in [
@@ -151,7 +167,11 @@ def hidden_text(html: str) -> str:
         ("json scripts", scripts),
         (
             "noscript and template",
-            [_ENTITY.sub(_reference, _RUN.sub(" ", " ".join(inner)))],
+            [
+                _ENTITY.sub(
+                    lambda m: _reference(m, False), _RUN.sub(" ", " ".join(inner))
+                )
+            ],
         ),
         ("unparsed markup", [unparsed]),
     ]:

@@ -19,3 +19,7 @@ test("shared link decoding cases", () => {
 	for (const [input, expected] of cases.links)
 		assert.equal(decodeEntities(input), expected);
 });
+test("shared HTML5 markup and text contexts", () => {
+	for (const [html, expected] of cases.markup)
+		assert.equal(hiddenText(html), expected);
+});

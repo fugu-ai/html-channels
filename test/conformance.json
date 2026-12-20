@@ -13,6 +13,19 @@
     ["&lowbar;&LOWBAR;&notebook", "_&LOWBAR;&notebook"],
     ["&#0;&#xD800;&#1114112;", "���"],
     ["&#x26;lt;&amp;lt;", "<&lt;"],
-    ["&#٣١; &#39; &apos; &#x1f600;", "&#٣١; ' ' 😀"]
+    ["&#٣١; &#39; &apos; &#x1f600;", "&#٣١; ' ' 😀"],
+    ["file&notebook.pdf", "file&notebook.pdf"],
+    ["&not=1", "&not=1"],
+    ["&not!", "¬!"]
+  ],
+  "markup": [
+    ["<template></html><a href=x>x</a>", "[noscript and template]\nx", [["x", true]]],
+    ["<noscript></html><a href=x>x</a>", "[noscript and template]\nx", [["x", true]]],
+    ["<script>void 0</script/><a href=y title=y>y</a>", "[attributes]\ny", [["y", false]]],
+    ["<template><a href=\"file&notebook.pdf\" title=\"file&notebook.pdf\">file&notebook.pdf</a></template>", "[attributes]\nfile&notebook.pdf\n\n[noscript and template]\nfile¬ebook.pdf", [["file&notebook.pdf", true]]],
+    ["<a href=same></a><NOSCRIPT><a href=same>second</a></NOSCRIPT>", "[noscript and template]\nsecond", [["same", false], ["same", true]]],
+    ["<!--<a href=commented>test</a>-->", "[html comments]\n<a href=commented>test</a>", [["commented", true]]],
+    ["<template><a title=\"&not=1\" href=\"&not=1\">&not=1 &copycat</a></template>", "[attributes]\n&not=1\n\n[noscript and template]\n¬=1 ©cat", [["&not=1", true]]],
+    ["<template></noscript><a href=x>kept</a></template>", "[noscript and template]\nkept", [["x", true]]]
   ]
 }
