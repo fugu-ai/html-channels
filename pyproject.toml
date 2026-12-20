@@ -1,0 +1,18 @@
+[project]
+license = "LicenseRef-MITNC-1.0"
+license-files = ["LICENSE"]
+name = "html-channels"
+version = "0.1.0"
+description = "Collect text from HTML comments, attributes, metadata and other hidden channels"
+requires-python = ">=3.11"
+readme = "README.md"
+
+[build-system]
+requires = ["uv_build>=0.8,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-root = ""
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff"]

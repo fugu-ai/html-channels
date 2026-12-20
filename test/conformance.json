@@ -1,0 +1,18 @@
+{
+  "channels": [
+    ["<p>plain</p>", ""],
+    ["<!-- note --><img Alt='A &amp; B'><meta content=ok>", "[html comments]\nnote\n\n[attributes]\nA & B\n\n[meta]\nok"],
+    ["<template>one<noscript>two</noscript></template>", "[noscript and template]\none two"],
+    ["<script type='application/ld+json'>\"&amp;\"</script>", "[json scripts]\n\"&amp;\""],
+    ["<x alt='unfinished>", "[unparsed markup]\n<x alt='unfinished>"],
+    ["<img title='&lowbar; &#0; &#128512;'>", "[attributes]\n&lowbar; &#0; 😀"],
+    ["<img alt=a\"><!-- still visible -->", "[html comments]\nstill visible\n\n[attributes]\na\""],
+    ["<noscript>İ 中文 &lt; &gt;</noscript>", "[noscript and template]\nİ 中文 < >"]
+  ],
+  "links": [
+    ["&lowbar;&LOWBAR;&notebook", "_&LOWBAR;&notebook"],
+    ["&#0;&#xD800;&#1114112;", "���"],
+    ["&#x26;lt;&amp;lt;", "<&lt;"],
+    ["&#٣١; &#39; &apos; &#x1f600;", "&#٣١; ' ' 😀"]
+  ]
+}
