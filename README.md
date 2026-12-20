@@ -42,6 +42,24 @@ print(decode_entities("a&lowbar;b?q=x&amp;page=2"))
 
 The Python functions follow the same ordering and input limit. Oversize HTML raises `ValueError`.
 
+## Anchor inventory
+
+In both languages, `links(html)` returns one pair per `<a href>` in source order. The second value is true inside a template, noscript element or HTML comment. A commented anchor is inventoried even though a browser treats the whole comment as text.
+
+```js
+import { links } from "html-channels";
+links("<a href=x></a><!--<a href=x>-->");
+// [["x", false], ["x", true]]
+```
+
+```python
+from html_channels import links
+links("<a href=x></a><!--<a href=x>-->")
+# [("x", False), ("x", True)]
+```
+
+Duplicates are retained. The first href attribute wins, including an empty value. The scanner uses the same tag boundaries, single-pass attribute decoding and HTML size limit as hidden text extraction. An unfinished tag yields no anchor. A stray `</html>` leaves inert elements open. Markup inside scripts, styles, titles, textareas and iframe fallback text is skipped. The scanner does not resolve URLs or determine whether an anchor is safe, visible or reachable.
+
 ## Link attributes
 
 `decodeEntities(value)` and `decode_entities(value)` decode a small set of references in link attributes. They support `&lowbar;`, preserve semicolon-less legacy references before an ASCII letter, digit or equals sign, use ASCII digits for numbers and replace invalid numeric code points with U+FFFD. The channel scanner uses a separate single-pass decoder to retain evidence such as `&#0;` and `&lowbar;`. In template or noscript text, the legacy prefix in `file&notebook.pdf` becomes `file¬ebook.pdf`. In an attribute it stays unchanged. Pass raw HTML directly to the scanner.

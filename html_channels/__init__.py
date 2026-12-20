@@ -4,7 +4,7 @@ import re
 import string
 from html.entities import html5
 
-__all__ = ["decode_entities", "hidden_text", "screen_text"]
+__all__ = ["decode_entities", "hidden_text", "links", "screen_text"]
 
 _SPACE = " \t\r\n\f"
 # ECMAScript whitespace for trim(), tag boundaries and text normalization.
@@ -96,12 +96,34 @@ _ATTR = re.compile(
 _TAG = re.compile(r"<(/?)([A-Za-z][^ \t\r\n\f>/]*)")
 _END = {
     name: re.compile(rf"</{name}(?=[ \t\r\n\f>/]|\Z)", re.ASCII | re.IGNORECASE)
-    for name in ("script", "style")
+    for name in (
+        "script",
+        "style",
+        "textarea",
+        "title",
+        "iframe",
+        "xmp",
+        "noembed",
+        "noframes",
+    )
 }
 
 
 def hidden_text(html: str) -> str:
     """Group text by channel. Reject HTML longer than four million UTF-16 units."""
+    return _scan(html)
+
+
+def links(html: str) -> list[tuple[str, bool]]:
+    """Anchor hrefs in source order, including duplicates and commented anchors."""
+    anchors: list[tuple[str, bool]] = []
+    _scan(html, anchors)
+    return anchors
+
+
+def _scan(
+    html: str, anchors: list[tuple[str, bool]] | None = None, in_comment: bool = False
+) -> str:
     if len(html) > 4_000_000 or (
         len(html) > 2_000_000
         and len(html.encode("utf-16-le", "surrogatepass")) > 8_000_000
@@ -113,18 +135,22 @@ def hidden_text(html: str) -> str:
     inert = []
     while i < len(html):
         lt = html.find("<", i)
-        if inert:
+        if anchors is None and inert:
             inner.append(html[i : lt if lt >= 0 else len(html)])
         if lt < 0:
             break
         if html.startswith("<!--", lt):
             end = html.find("-->", lt + 4)
-            comments.append(html[lt + 4 : end if end >= 0 else len(html)])
+            payload = html[lt + 4 : end if end >= 0 else len(html)]
+            if anchors is None:
+                comments.append(payload)
+            elif not in_comment:
+                _scan(payload, anchors, True)
             i = end + 3 if end >= 0 else len(html)
             continue
         tag = _TAG.match(html, lt)
         if not tag:
-            if inert:
+            if anchors is None and inert:
                 inner.append("<")
             i = lt + 1
             continue
@@ -140,8 +166,17 @@ def hidden_text(html: str) -> str:
             continue
         kind = None
         for match in _ATTR.finditer(html, tag.end(), end):
+            if anchors is not None and name != "a":
+                break
             key = match[1].translate(_LOWER)
             value = match[2] or match[3] or match[4] or ""
+            if anchors is not None:
+                if key == "href":
+                    anchors.append(
+                        (_ENTITY.sub(_reference, value), in_comment or bool(inert))
+                    )
+                    break
+                continue
             if key in ("title", "alt", "aria-label") and value:
                 attrs.append(_ENTITY.sub(_reference, value))
             if name == "meta" and key == "content" and value:
@@ -155,10 +190,14 @@ def hidden_text(html: str) -> str:
                 r"application/[\w.+-]*json\b", kind or "", re.ASCII
             ):
                 scripts.append(html[i:stop])
+            if anchors is None and inert and name not in ("script", "style"):
+                inner.append(html[i:stop])
             i = stop
         elif name in ("template", "noscript"):
             inert.append(name)
 
+    if anchors is not None:
+        return ""
     parts = []
     for label, values in [
         ("html comments", comments),
